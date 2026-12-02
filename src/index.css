@@ -112,6 +112,47 @@ h1 { font-size: 1.25rem; font-weight: 600; }
 
 .status { grid-column: 1 / -1; }
 
+.table.timed {
+  grid-template-areas:
+    ". top"
+    "eval board"
+    ". bottom"
+    "status status";
+}
+
+.table.timed .eval { grid-area: eval; }
+.table.timed .clock-top { grid-area: top; }
+.table.timed .board-frame { grid-area: board; }
+.table.timed .clock-bottom { grid-area: bottom; }
+.table.timed .status { grid-area: status; }
+
+.table.solo-board.timed {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "top"
+    "board"
+    "bottom"
+    "status";
+}
+
+.clock { display: flex; justify-content: flex-end; }
+
+.clock span {
+  min-width: 5.5rem;
+  padding: 4px 12px;
+  border: 1px solid #c8c8c8;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.clock span.on { background: #222; color: #fff; border-color: #222; }
+.clock span.low { color: #a32020; }
+.clock span.on.low { background: #a32020; color: #fff; border-color: #a32020; }
+
 .rail { display: flex; flex-direction: column; gap: 14px; }
 
 h2 { font-size: 0.95rem; font-weight: 600; }

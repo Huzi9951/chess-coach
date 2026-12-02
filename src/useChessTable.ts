@@ -1,6 +1,15 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
 import { Peer, type DataConnection } from 'peerjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createClock,
+  fromMsg,
+  onPlayed,
+  sample,
+  timeResult,
+  toMsg,
+  type Clock,
+} from './lib/clock.ts'
 import { explain, isSquare, whiteScore, type CoachReport, type StoredEval } from './lib/coach.ts'
 import { getEngine, type SearchResult } from './lib/engine.ts'
 import {
@@ -22,6 +31,8 @@ import {
 
 const STORAGE_KEY = 'sideline-table'
 const joiningId = joinIdFromLocation()
+
+export type TimePick = 'none' | '2' | '5' | '10' | 'custom'
 
 type Saved = {
   fen: string
@@ -109,6 +120,12 @@ export function useChessTable() {
   const [friendStatus, setFriendStatus] = useState<FriendStatus>(joiningId ? 'connecting' : 'idle')
   const [inviteLink, setInviteLink] = useState('')
   const [linkCopied, setLinkCopied] = useState(false)
+  const [timePick, setTimePick] = useState<TimePick>('none')
+  const [customMinutes, setCustomMinutes] = useState('15')
+  const [clockView, setClockView] = useState<Clock | null>(null)
+  const clockRef = useRef<Clock | null>(null)
+  const turnStart = useRef<Clock | null>(null)
+  const stamps = useRef<Clock[]>([])
 
   const publish = useCallback(() => {
     const chess = gameRef.current
@@ -124,12 +141,49 @@ export function useChessTable() {
     const conn = connRef.current
     if (!conn || seatRef.current !== 'host') return
     const chess = gameRef.current
+    const packed = clockRef.current ? toMsg(clockRef.current, Date.now()) : null
+    if (packed) {
+      clockRef.current = packed.clock
+      setClockView(packed.clock)
+    }
     conn.send({
       t: 'state',
       fen: chess.fen(),
       sans: chess.history(),
       host: hostColorRef.current,
+      ...(packed ? { clock: packed.msg } : {}),
     })
+  }
+
+  function commitClock(mover: HumanColor) {
+    const clock = clockRef.current
+    if (!clock || clock.flag) return
+    const now = Date.now()
+    const start = turnStart.current ?? sample(clock, now)
+    stamps.current.push({ ...start })
+    const next = onPlayed(sample(clock, now), mover, now)
+    clockRef.current = next
+    turnStart.current = next
+    setClockView(next)
+  }
+
+  function restoreClock() {
+    const stamp = stamps.current.pop()
+    if (!stamp || !clockRef.current) return
+    const restored = { ...stamp, markedAt: Date.now() }
+    clockRef.current = restored
+    turnStart.current = restored
+    setClockView(restored)
+  }
+
+  function chosenMinutes(): number | null {
+    if (timePick === 'none') return null
+    if (timePick === 'custom') {
+      const minutes = Number(customMinutes)
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) return null
+      return minutes
+    }
+    return Number(timePick)
   }
 
   function loadSans(sans: string[]): boolean {
@@ -153,12 +207,23 @@ export function useChessTable() {
       if (data.t === 'undo') {
         if (!chess.history().length) return
         chess.undo()
+        restoreClock()
         publish()
         sendState()
         return
       }
       if (data.t !== 'move') return
+      if (clockRef.current) {
+        const sampled = sample(clockRef.current, Date.now())
+        clockRef.current = sampled
+        if (sampled.flag) {
+          setClockView(sampled)
+          sendState()
+          return
+        }
+      }
       if (chess.turn() === hostColorRef.current || chess.isGameOver()) return
+      const mover = chess.turn()
       try {
         chess.move({
           from: data.from,
@@ -168,25 +233,32 @@ export function useChessTable() {
       } catch {
         return
       }
+      commitClock(mover)
       publish()
       sendState()
     },
     onGuest(data: unknown) {
       if (!isWire(data) || data.t !== 'state') return
-      if (!loadSans(data.sans)) return
+      const same = data.sans.join(' ') === gameRef.current.history().join(' ')
+      if (!same && !loadSans(data.sans)) return
       const mine: HumanColor = data.host === 'w' ? 'b' : 'w'
       humanColorRef.current = mine
       hostColorRef.current = data.host
-      setHumanColor(mine)
-      setMode('local')
-      seatRef.current = 'guest'
-      setSeat('guest')
-      setFriendStatus('connected')
       if (!guestPlaced.current) {
+        setHumanColor(mine)
+        setMode('local')
+        seatRef.current = 'guest'
+        setSeat('guest')
+        setFriendStatus('connected')
         setOrientation(mine === 'w' ? 'white' : 'black')
         guestPlaced.current = true
       }
-      publish()
+      if (data.clock) {
+        const view = fromMsg(data.clock, Date.now())
+        clockRef.current = view
+        setClockView(view)
+      }
+      if (!same) publish()
     },
   })
 
@@ -211,6 +283,20 @@ export function useChessTable() {
     if (seat === 'solo') return
     setOrientation(humanColor === 'w' ? 'white' : 'black')
   }, [seat, humanColor])
+
+  useEffect(() => {
+    if (seat !== 'host') return
+    const id = window.setInterval(() => {
+      const clock = clockRef.current
+      if (!clock?.running || clock.flag) return
+      const next = sample(clock, Date.now())
+      clockRef.current = next
+      if (!next.flag) return
+      setClockView(next)
+      sendState()
+    }, 200)
+    return () => window.clearInterval(id)
+  }, [seat])
 
   useEffect(() => {
     if (seatRef.current === 'guest') return
@@ -327,6 +413,7 @@ export function useChessTable() {
 
   function canHumanMove(): boolean {
     const chess = gameRef.current
+    if (clockRef.current?.flag) return false
     if (chess.isGameOver()) return false
     if (seatRef.current === 'host' || seatRef.current === 'guest') {
       return chess.turn() === humanColorRef.current
@@ -345,11 +432,13 @@ export function useChessTable() {
       setSelected(null)
       return false
     }
+    const mover = chess.turn()
     try {
       chess.move({ from, to, promotion })
     } catch {
       return false
     }
+    if (seatRef.current === 'host') commitClock(mover)
     publish()
     if (seatRef.current === 'host') sendState()
     if (seatRef.current === 'guest') {
@@ -383,7 +472,15 @@ export function useChessTable() {
     setOrientation(nextMode === 'engine' && color === 'b' ? 'black' : 'white')
     setAdvice(null)
     setBar({ whiteShare: 0.5, evalLabel: '0.0' })
+    clearClock()
     publish()
+  }
+
+  function clearClock() {
+    clockRef.current = null
+    turnStart.current = null
+    stamps.current = []
+    setClockView(null)
   }
 
   function invite(color: HumanColor) {
@@ -400,6 +497,16 @@ export function useChessTable() {
     setOrientation(color === 'w' ? 'white' : 'black')
     setFriendStatus('connecting')
     setInviteLink('')
+    const minutes = chosenMinutes()
+    if (minutes) {
+      const clock = createClock(minutes, Date.now())
+      clockRef.current = clock
+      turnStart.current = clock
+      stamps.current = []
+      setClockView(clock)
+    } else {
+      clearClock()
+    }
     publish()
 
     const peer = new Peer()
@@ -437,6 +544,7 @@ export function useChessTable() {
     seatRef.current = 'solo'
     setSeat('solo')
     setFriendStatus('idle')
+    clearClock()
     if (wasGuest) startGame('engine', 'w')
     else setMode('local')
   }
@@ -451,6 +559,7 @@ export function useChessTable() {
     const last = moves.at(-1)
     if (!last) return
     chess.undo()
+    if (seatRef.current === 'host') restoreClock()
     if (seatRef.current === 'solo' && mode === 'engine' && last.color !== humanColor) chess.undo()
     publish()
     if (seatRef.current === 'host') sendState()
@@ -506,7 +615,13 @@ export function useChessTable() {
     inCheck: gameRef.current.inCheck(),
     checkSquare: findKing(gameRef.current),
     turn: gameRef.current.turn(),
-    result: gameResult(gameRef.current),
+    result: timeResult(clockView) ?? gameResult(gameRef.current),
+    clock: clockView,
+    timePick,
+    setTimePick,
+    customMinutes,
+    setCustomMinutes,
+    timeReady: chosenMinutes() !== null || timePick !== 'custom',
     seat,
     friendStatus,
     inviteLink,

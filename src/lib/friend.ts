@@ -1,4 +1,5 @@
 import type { HumanColor } from './game.ts'
+import { isClockMsg, type ClockMsg } from './clock.ts'
 import { isSquare } from './coach.ts'
 
 export type Seat = 'solo' | 'host' | 'guest'
@@ -10,6 +11,7 @@ export type StateMsg = {
   fen: string
   sans: string[]
   host: HumanColor
+  clock?: ClockMsg
 }
 
 export type MoveMsg = {
@@ -36,7 +38,8 @@ export function isWire(value: unknown): value is Wire {
     return (
       typeof state.fen === 'string' &&
       Array.isArray(state.sans) &&
-      (state.host === 'w' || state.host === 'b')
+      (state.host === 'w' || state.host === 'b') &&
+      (state.clock === undefined || isClockMsg(state.clock))
     )
   }
   return false

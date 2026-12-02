@@ -1,12 +1,13 @@
 import type { PieceSymbol } from 'chess.js'
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { CoachPanel } from './components/CoachPanel.tsx'
 import { EvalBar } from './components/EvalBar.tsx'
 import { MoveList } from './components/MoveList.tsx'
+import { displayMs, formatClock, type Clock } from './lib/clock.ts'
 import { isSquare } from './lib/coach.ts'
 import { LEVELS, turnLabel, type Difficulty, type HumanColor } from './lib/game.ts'
-import { useChessTable } from './useChessTable.ts'
+import { useChessTable, type TimePick } from './useChessTable.ts'
 
 const PROMOTION: { id: PieceSymbol; label: string }[] = [
   { id: 'q', label: 'Queen' },
@@ -46,13 +47,16 @@ export default function App() {
       </header>
 
       <main className="stage">
-        <section className={`table${table.helped ? '' : ' solo-board'}`} aria-label="Chessboard">
+        <section className={`table${table.helped ? '' : ' solo-board'}${table.clock ? ' timed' : ''}`} aria-label="Chessboard">
           {table.helped ? (
             <EvalBar
               whiteShare={table.bar.whiteShare}
               label={table.bar.evalLabel}
               orientation={table.orientation}
             />
+          ) : null}
+          {table.clock ? (
+            <ClockFace clock={table.clock} side={table.orientation === 'white' ? 'b' : 'w'} className="clock clock-top" />
           ) : null}
           <div className="board-frame">
             <Chessboard
@@ -96,6 +100,9 @@ export default function App() {
               </div>
             ) : null}
           </div>
+          {table.clock ? (
+            <ClockFace clock={table.clock} side={table.orientation === 'white' ? 'w' : 'b'} className="clock clock-bottom" />
+          ) : null}
           <p className="status">{statusLine(table)}</p>
         </section>
 
@@ -213,15 +220,70 @@ function Invite({ table }: { table: ReturnType<typeof useChessTable> }) {
   return (
     <div className="invite">
       <h2>Invite</h2>
+      <div className="group" role="radiogroup" aria-label="Time control">
+        {TIME_CHOICES.map((choice) => (
+          <button
+            key={choice.id}
+            type="button"
+            role="radio"
+            aria-checked={table.timePick === choice.id}
+            className={table.timePick === choice.id ? 'on' : undefined}
+            onClick={() => table.setTimePick(choice.id)}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+      {table.timePick === 'custom' ? (
+        <input
+          type="number"
+          min={1}
+          max={180}
+          inputMode="numeric"
+          aria-label="Custom minutes"
+          value={table.customMinutes}
+          onChange={(event) => table.setCustomMinutes(event.target.value)}
+        />
+      ) : null}
       <div className="group">
-        <button type="button" onClick={() => table.invite('w' satisfies HumanColor)}>
+        <button type="button" onClick={() => table.invite('w' satisfies HumanColor)} disabled={!table.timeReady}>
           I play White
         </button>
-        <button type="button" onClick={() => table.invite('b')}>
+        <button type="button" onClick={() => table.invite('b')} disabled={!table.timeReady}>
           I play Black
         </button>
       </div>
-      <p className="muted">Your pieces stay on your side. Your friend gets the board. The coach stays here.</p>
+      <p className="muted">
+        Your pieces stay on your side. A clock starts only after that player moves. The coach stays here.
+      </p>
+    </div>
+  )
+}
+
+const TIME_CHOICES: { id: TimePick; label: string }[] = [
+  { id: 'none', label: 'No clock' },
+  { id: '2', label: '2 min' },
+  { id: '5', label: '5 min' },
+  { id: '10', label: '10 min' },
+  { id: 'custom', label: 'Custom' },
+]
+
+function ClockFace({ clock, side, className }: { clock: Clock; side: HumanColor; className: string }) {
+  const running = clock.running === side && !clock.flag
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const id = window.setInterval(() => setNow(Date.now()), 100)
+    return () => window.clearInterval(id)
+  }, [running])
+  const ms = displayMs(clock, side, running ? now : clock.markedAt)
+  const low = ms < 10_000
+  const name = side === 'w' ? 'White' : 'Black'
+  return (
+    <div className={className}>
+      <span className={running ? (low ? 'on low' : 'on') : low ? 'low' : undefined} aria-label={`${name} ${formatClock(ms)}`}>
+        {formatClock(ms)}
+      </span>
     </div>
   )
 }
