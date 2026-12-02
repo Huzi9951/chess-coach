@@ -36,7 +36,7 @@ type Job = {
 function engineScriptUrl(): string {
   const path = window.location.pathname
   const dir = path.endsWith('/') ? path : path.replace(/[^/]*$/, '')
-  return `${dir}engine/stockfish-19-lite-single.js`
+  return `${dir}engine/stockfish-19-single.js`
 }
 
 function parseInfo(line: string): EngineLine | null {
@@ -91,7 +91,7 @@ export class StockfishClient {
     }
     this.startTimer = window.setTimeout(() => {
       this.fail('Stockfish did not start. Refresh the page and try again.')
-    }, 20000)
+    }, 120000)
     this.worker.postMessage('uci')
   }
 

@@ -208,6 +208,11 @@ export function useChessTable() {
   }, [fen, mode, humanColor, difficulty, coachOn, orientation, seat])
 
   useEffect(() => {
+    if (seat === 'solo') return
+    setOrientation(humanColor === 'w' ? 'white' : 'black')
+  }, [seat, humanColor])
+
+  useEffect(() => {
     if (seatRef.current === 'guest') return
     const engine = getEngine()
     engine.whenReady().then(

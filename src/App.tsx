@@ -56,6 +56,7 @@ export default function App() {
           ) : null}
           <div className="board-frame">
             <Chessboard
+              key={table.orientation}
               options={{
                 id: 'board',
                 position: table.fen,
@@ -214,15 +215,19 @@ function Invite({ table }: { table: ReturnType<typeof useChessTable> }) {
       <h2>Invite</h2>
       <div className="group">
         <button type="button" onClick={() => table.invite('w' satisfies HumanColor)}>
-          Invite as White
+          I play White
         </button>
         <button type="button" onClick={() => table.invite('b')}>
-          Invite as Black
+          I play Black
         </button>
       </div>
-      <p className="muted">Your friend gets the board. The coach stays here.</p>
+      <p className="muted">Your pieces stay on your side. Your friend gets the board. The coach stays here.</p>
     </div>
   )
+}
+
+function playing(color: HumanColor): string {
+  return color === 'w' ? 'You play White.' : 'You play Black.'
 }
 
 function statusLine(table: ReturnType<typeof useChessTable>): string {
@@ -230,7 +235,9 @@ function statusLine(table: ReturnType<typeof useChessTable>): string {
   if (table.seat === 'guest' && table.friendStatus === 'error') return 'Could not join'
   if (table.seat === 'guest' && table.friendStatus === 'closed') return 'Your friend left'
   if (table.result) return table.result
-  if (table.seat === 'host' && table.friendStatus === 'waiting') return 'Waiting for your friend'
+  if (table.seat === 'host' && table.friendStatus === 'waiting') {
+    return `${playing(table.humanColor)} Waiting for your friend.`
+  }
   if (table.seat === 'host' && table.friendStatus === 'connecting') return 'Creating link'
   if (table.seat === 'host' && table.friendStatus === 'error') return 'Could not create the invite'
   if (table.engineError && table.helped) return 'Engine unavailable'
@@ -238,7 +245,8 @@ function statusLine(table: ReturnType<typeof useChessTable>): string {
   if (table.thinking && table.engineTurn) return 'Computer is thinking'
   if (table.inCheck) return 'Check'
   if (table.seat === 'host' || table.seat === 'guest') {
-    return table.turn === table.humanColor ? 'Your move' : "Friend's turn"
+    const turn = table.turn === table.humanColor ? 'Your move' : "Friend's turn"
+    return `${playing(table.humanColor)} ${turn}.`
   }
   if (table.mode === 'local') return `${turnLabel(table.turn)} to move`
   return table.engineTurn ? 'Computer is thinking' : 'Your move'
