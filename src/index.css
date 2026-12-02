@@ -194,6 +194,23 @@ h2 { font-size: 0.95rem; font-weight: 600; }
 
 .moves li span:first-child { color: #777; }
 
+.moves .group { margin-bottom: 8px; }
+
+.moves button {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  text-align: left;
+}
+
+.moves .group button {
+  border: 1px solid #c8c8c8;
+  background: #fff;
+  padding: 6px 10px;
+}
+
+.moves button.on { background: #222; color: #fff; }
+
 .promo {
   position: absolute;
   inset: 0;
@@ -228,6 +245,15 @@ h2 { font-size: 0.95rem; font-weight: 600; }
   }
 
   .controls, .group { width: 100%; }
+
+  .moves li button {
+    min-height: 36px;
+    padding: 6px 8px;
+    border: 0;
+    background: transparent;
+  }
+
+  .moves li button.on { background: #222; color: #fff; }
 }
 
 @media (max-height: 500px) {

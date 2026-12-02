@@ -76,6 +76,12 @@ function readSaved(): Saved | null {
 
 const saved = joiningId ? null : readSaved()
 
+function replay(moves: Move[], ply: number): Chess {
+  const chess = new Chess()
+  for (let index = 0; index < ply && index < moves.length; index += 1) chess.move(moves[index].san)
+  return chess
+}
+
 function findKing(chess: Chess): Square | null {
   if (!chess.inCheck()) return null
   for (const row of chess.board()) {
@@ -123,6 +129,9 @@ export function useChessTable() {
   const [timePick, setTimePick] = useState<TimePick>('none')
   const [customMinutes, setCustomMinutes] = useState('15')
   const [clockView, setClockView] = useState<Clock | null>(null)
+  const [viewPly, setViewPly] = useState<number | null>(null)
+  const viewPlyRef = useRef<number | null>(null)
+  viewPlyRef.current = viewPly
   const clockRef = useRef<Clock | null>(null)
   const turnStart = useRef<Clock | null>(null)
   const stamps = useRef<Clock[]>([])
@@ -135,6 +144,7 @@ export function useChessTable() {
     setPromo(null)
     setAdvice(null)
     setBar({ whiteShare: 0.5, evalLabel: '…' })
+    setViewPly((current) => (current !== null && current >= chess.history().length ? null : current))
   }, [])
 
   function sendState() {
@@ -413,6 +423,7 @@ export function useChessTable() {
 
   function canHumanMove(): boolean {
     const chess = gameRef.current
+    if (viewPlyRef.current !== null) return false
     if (clockRef.current?.flag) return false
     if (chess.isGameOver()) return false
     if (seatRef.current === 'host' || seatRef.current === 'guest') {
@@ -581,6 +592,17 @@ export function useChessTable() {
     })
   }
 
+  function showPly(ply: number) {
+    const length = gameRef.current.history().length
+    const next = Math.max(0, Math.min(ply, length))
+    setViewPly(next >= length ? null : next)
+  }
+
+  const ply = viewPly === null ? history.length : Math.min(viewPly, history.length)
+  const reviewing = ply !== history.length
+  const shown = replay(history, ply)
+  const shownLast = ply > 0 ? history[ply - 1] : null
+
   const lastMove = history.at(-1) ?? null
   const engineTurn = mode === 'engine' && seat === 'solo' && gameRef.current.turn() !== humanColor
   const legalTargets =
@@ -591,8 +613,13 @@ export function useChessTable() {
       : []
 
   return {
-    fen,
+    fen: reviewing ? shown.fen() : fen,
     history,
+    ply,
+    reviewing,
+    showPly,
+    displayLastMove: shownLast ? { from: shownLast.from, to: shownLast.to } : null,
+    displayCheckSquare: findKing(shown),
     mode,
     humanColor,
     difficulty,

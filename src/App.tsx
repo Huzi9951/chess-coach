@@ -21,9 +21,9 @@ export default function App() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const squareStyles: Record<string, CSSProperties> = {}
 
-  if (table.lastMove) {
-    squareStyles[table.lastMove.from] = { backgroundColor: 'rgba(155, 199, 0, 0.45)' }
-    squareStyles[table.lastMove.to] = { backgroundColor: 'rgba(155, 199, 0, 0.65)' }
+  if (table.displayLastMove) {
+    squareStyles[table.displayLastMove.from] = { backgroundColor: 'rgba(155, 199, 0, 0.45)' }
+    squareStyles[table.displayLastMove.to] = { backgroundColor: 'rgba(155, 199, 0, 0.65)' }
   }
   if (table.selected) {
     squareStyles[table.selected] = { backgroundColor: 'rgba(20, 85, 30, 0.35)' }
@@ -33,11 +33,14 @@ export default function App() {
       backgroundImage: 'radial-gradient(circle, rgba(0, 0, 0, 0.35) 18%, transparent 20%)',
     }
   }
-  if (table.checkSquare) {
-    squareStyles[table.checkSquare] = { backgroundColor: 'rgba(220, 60, 50, 0.7)' }
+  if (table.displayCheckSquare) {
+    squareStyles[table.displayCheckSquare] = { backgroundColor: 'rgba(220, 60, 50, 0.7)' }
   }
 
-  const arrows = table.helped && table.coachOn && table.advice && !table.engineTurn ? table.advice.arrows : []
+  const arrows =
+    !table.reviewing && table.helped && table.coachOn && table.advice && !table.engineTurn
+      ? table.advice.arrows
+      : []
   const friendGame = table.seat !== 'solo'
 
   return (
@@ -110,6 +113,7 @@ export default function App() {
           {table.helped ? (
             <CoachPanel
               advice={table.advice}
+              reviewing={table.reviewing}
               coachOn={table.coachOn}
               thinking={table.thinking}
               engineReady={table.engineReady}
@@ -182,7 +186,7 @@ export default function App() {
 
           {table.seat !== 'guest' ? <Invite table={table} /> : null}
 
-          <MoveList history={table.history} />
+          <MoveList history={table.history} ply={table.ply} onPick={table.showPly} />
         </aside>
       </main>
     </div>
