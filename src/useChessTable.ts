@@ -134,8 +134,6 @@ export function useChessTable() {
   const viewPlyRef = useRef<number | null>(null)
   viewPlyRef.current = viewPly
   const clockRef = useRef<Clock | null>(null)
-  const turnStart = useRef<Clock | null>(null)
-  const stamps = useRef<Clock[]>([])
 
   const publish = useCallback(() => {
     const chess = gameRef.current
@@ -170,21 +168,9 @@ export function useChessTable() {
     const clock = clockRef.current
     if (!clock || clock.flag) return
     const now = Date.now()
-    const start = turnStart.current ?? sample(clock, now)
-    stamps.current.push({ ...start })
     const next = onPlayed(sample(clock, now), mover, now)
     clockRef.current = next
-    turnStart.current = next
     setClockView(next)
-  }
-
-  function restoreClock() {
-    const stamp = stamps.current.pop()
-    if (!stamp || !clockRef.current) return
-    const restored = { ...stamp, markedAt: Date.now() }
-    clockRef.current = restored
-    turnStart.current = restored
-    setClockView(restored)
   }
 
   function chosenMinutes(): number | null {
@@ -215,14 +201,7 @@ export function useChessTable() {
     onHost(data: unknown) {
       if (!isWire(data) || seatRef.current !== 'host') return
       const chess = gameRef.current
-      if (data.t === 'undo') {
-        if (!chess.history().length) return
-        chess.undo()
-        restoreClock()
-        publish()
-        sendState()
-        return
-      }
+      if (data.t === 'undo') return
       if (data.t !== 'move') return
       if (clockRef.current) {
         const sampled = sample(clockRef.current, Date.now())
@@ -554,8 +533,6 @@ export function useChessTable() {
 
   function clearClock() {
     clockRef.current = null
-    turnStart.current = null
-    stamps.current = []
     setClockView(null)
   }
 
@@ -577,8 +554,6 @@ export function useChessTable() {
     if (minutes) {
       const clock = createClock(minutes, Date.now())
       clockRef.current = clock
-      turnStart.current = clock
-      stamps.current = []
       setClockView(clock)
     } else {
       clearClock()
@@ -661,19 +636,14 @@ export function useChessTable() {
   }
 
   function undo() {
-    if (seatRef.current === 'guest') {
-      connRef.current?.send({ t: 'undo' })
-      return
-    }
+    if (seatRef.current !== 'solo' || mode !== 'engine') return
     const chess = gameRef.current
     const moves = chess.history({ verbose: true })
     const last = moves.at(-1)
     if (!last) return
     chess.undo()
-    if (seatRef.current === 'host') restoreClock()
-    if (seatRef.current === 'solo' && mode === 'engine' && last.color !== humanColor) chess.undo()
+    if (last.color !== humanColor) chess.undo()
     publish()
-    if (seatRef.current === 'host') sendState()
   }
 
   function copyPgn() {
@@ -705,11 +675,12 @@ export function useChessTable() {
 
   const lastMove = history.at(-1) ?? null
   const engineTurn = mode === 'engine' && seat === 'solo' && gameRef.current.turn() !== humanColor
-  const legalTargets =
+  const legalMoves =
     selected && canHumanMove()
-      ? gameRef.current
-          .moves({ square: selected, verbose: true })
-          .map((move) => move.to)
+      ? gameRef.current.moves({ square: selected, verbose: true }).map((move) => ({
+          to: move.to,
+          capture: Boolean(move.captured),
+        }))
       : []
 
   return {
@@ -738,7 +709,8 @@ export function useChessTable() {
     copied,
     lastMove,
     engineTurn,
-    legalTargets,
+    legalMoves,
+    canUndo: seat === 'solo' && mode === 'engine',
     inCheck: gameRef.current.inCheck(),
     checkSquare: findKing(gameRef.current),
     turn: gameRef.current.turn(),

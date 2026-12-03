@@ -1,5 +1,5 @@
-import type { PieceSymbol } from 'chess.js'
-import { useEffect, useState, type CSSProperties } from 'react'
+import type { PieceSymbol, Square } from 'chess.js'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { CoachPanel } from './components/CoachPanel.tsx'
 import { EvalBar } from './components/EvalBar.tsx'
@@ -7,6 +7,7 @@ import { MoveList } from './components/MoveList.tsx'
 import { displayMs, formatClock, type Clock } from './lib/clock.ts'
 import { isSquare } from './lib/coach.ts'
 import { LEVELS, turnLabel, type Difficulty, type HumanColor } from './lib/game.ts'
+import { playMove } from './lib/sound.ts'
 import { useChessTable, type TimePick } from './useChessTable.ts'
 
 const PROMOTION: { id: PieceSymbol; label: string }[] = [
@@ -19,6 +20,13 @@ const PROMOTION: { id: PieceSymbol; label: string }[] = [
 export default function App() {
   const table = useChessTable()
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const heard = useRef(table.history.length)
+  const [dismissedWin, setDismissedWin] = useState<string | null>(null)
+  const victory = victoryTitle(table)
+  useEffect(() => {
+    if (table.history.length > heard.current) playMove(Boolean(table.history.at(-1)?.captured))
+    heard.current = table.history.length
+  }, [table.history])
   const squareStyles: Record<string, CSSProperties> = {}
 
   if (table.displayLastMove) {
@@ -28,8 +36,9 @@ export default function App() {
   if (table.selected) {
     squareStyles[table.selected] = { backgroundColor: 'rgba(20, 85, 30, 0.35)' }
   }
-  for (const target of table.legalTargets) {
-    squareStyles[target] = {
+  for (const move of table.legalMoves) {
+    if (move.capture) continue
+    squareStyles[move.to] = {
       backgroundImage: 'radial-gradient(circle, rgba(0, 0, 0, 0.35) 18%, transparent 20%)',
     }
   }
@@ -90,6 +99,15 @@ export default function App() {
                 onSquareClick: ({ square }) => table.onSquareClick(square),
               }}
             />
+            {table.legalMoves
+              .filter((move) => move.capture)
+              .map((move) => (
+                <span
+                  key={move.to}
+                  className="capture-ring"
+                  style={squareBox(move.to, table.orientation)}
+                />
+              ))}
             {table.promo ? (
               <div className="promo" role="dialog" aria-label="Choose a promotion piece">
                 {PROMOTION.map((piece) => (
@@ -169,9 +187,11 @@ export default function App() {
                   Coach
                 </button>
               ) : null}
-              <button type="button" onClick={table.undo} disabled={table.history.length === 0}>
-                Undo
-              </button>
+              {table.canUndo ? (
+                <button type="button" onClick={table.undo} disabled={table.history.length === 0}>
+                  Undo
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => table.setOrientation((side) => (side === 'white' ? 'black' : 'white'))}
@@ -189,6 +209,74 @@ export default function App() {
           <MoveList history={table.history} ply={table.ply} onPick={table.showPly} />
         </aside>
       </main>
+      {showVictory(victory, dismissedWin) ? (
+        <WinSplash title={victory ?? 'You won'} onClose={() => setDismissedWin(victory)} />
+      ) : null}
+    </div>
+  )
+}
+
+function showVictory(victory: string | null, dismissed: string | null): boolean {
+  return victory !== null && victory !== dismissed
+}
+
+function victoryTitle(table: ReturnType<typeof useChessTable>): string | null {
+  const result = table.result
+  if (!result || result === 'Draw') return null
+  const winner: HumanColor | null = result.startsWith('White') ? 'w' : result.startsWith('Black') ? 'b' : null
+  if (!winner) return null
+  if (table.seat === 'solo' && table.mode === 'local') return winner === 'w' ? 'White won' : 'Black won'
+  if (winner !== table.humanColor) return null
+  return 'You won'
+}
+
+function squareBox(square: Square, orientation: 'white' | 'black'): CSSProperties {
+  const file = square.charCodeAt(0) - 97
+  const rank = Number(square[1]) - 1
+  const x = orientation === 'white' ? file : 7 - file
+  const y = orientation === 'white' ? 7 - rank : rank
+  return { left: `${x * 12.5}%`, top: `${y * 12.5}%` }
+}
+
+const CONFETTI = ['#739552', '#f2d16b', '#fff', '#222', '#d64545', '#3d7ea6']
+
+function WinSplash({ title, onClose }: { title: string; onClose: () => void }) {
+  const bits = useMemo(
+    () =>
+      Array.from({ length: 48 }, (_, index) => ({
+        id: index,
+        left: Math.random() * 100,
+        delay: Math.random() * 0.8,
+        duration: 2.4 + Math.random() * 0.8,
+        color: CONFETTI[index % CONFETTI.length],
+        drift: `${(Math.random() - 0.5) * 140}px`,
+      })),
+    [],
+  )
+  return (
+    <div className="win" role="dialog" aria-label={title}>
+      <div className="confetti" aria-hidden="true">
+        {bits.map((bit) => (
+          <i
+            key={bit.id}
+            style={
+              {
+                left: `${bit.left}%`,
+                background: bit.color,
+                animationDelay: `${bit.delay}s`,
+                animationDuration: `${bit.duration}s`,
+                '--drift': bit.drift,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </div>
+      <div className="win-card">
+        <p>{title}</p>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
     </div>
   )
 }
