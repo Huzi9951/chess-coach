@@ -4,7 +4,7 @@ import { isSquare } from './coach.ts'
 
 export type Seat = 'solo' | 'host' | 'guest'
 
-export type FriendStatus = 'idle' | 'connecting' | 'waiting' | 'connected' | 'closed' | 'error'
+export type FriendStatus = 'idle' | 'connecting' | 'waiting' | 'connected' | 'closed' | 'replaced' | 'error'
 
 export type StateMsg = {
   t: 'state'
@@ -23,12 +23,14 @@ export type MoveMsg = {
 
 export type UndoMsg = { t: 'undo' }
 
-export type Wire = StateMsg | MoveMsg | UndoMsg
+export type EndMsg = { t: 'end'; why?: 'replaced' | 'closed' }
+
+export type Wire = StateMsg | MoveMsg | UndoMsg | EndMsg
 
 export function isWire(value: unknown): value is Wire {
   if (!value || typeof value !== 'object') return false
   const kind = (value as { t?: unknown }).t
-  if (kind === 'undo') return true
+  if (kind === 'undo' || kind === 'end') return true
   if (kind === 'move') {
     const move = value as MoveMsg
     return isSquare(move.from) && isSquare(move.to)

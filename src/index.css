@@ -15,9 +15,9 @@ body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-button, input, p, h1, h2 { margin: 0; font: inherit; }
+button, input, select, p, h1, h2 { margin: 0; font: inherit; }
 
-button, input {
+button, input, select {
   color: #222;
   background: #fff;
   border: 1px solid #c8c8c8;
@@ -29,7 +29,7 @@ button { cursor: pointer; }
 
 button:hover { border-color: #888; }
 
-button:focus-visible, input:focus-visible {
+button:focus-visible, input:focus-visible, select:focus-visible {
   outline: 2px solid #222;
   outline-offset: 2px;
 }
@@ -194,7 +194,17 @@ h2 { font-size: 0.95rem; font-weight: 600; }
 
 .moves li span:first-child { color: #777; }
 
-.moves .group { margin-bottom: 8px; }
+.moves-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.moves-head h2 { margin-bottom: 0; }
+
+.pager { display: flex; gap: 4px; }
 
 .moves button {
   border: 0;
@@ -203,11 +213,18 @@ h2 { font-size: 0.95rem; font-weight: 600; }
   text-align: left;
 }
 
-.moves .group button {
-  border: 1px solid #c8c8c8;
-  background: #fff;
-  padding: 6px 10px;
+.moves .pager button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  color: #222;
+  text-align: center;
 }
+
+.moves .pager button:disabled { color: #bbb; }
 
 .moves button.on { background: #222; color: #fff; }
 
@@ -238,10 +255,17 @@ h2 { font-size: 0.95rem; font-weight: 600; }
 
   .table { width: 100%; }
 
-  button, .invite input {
+  button, .invite input, .invite select {
     min-height: 44px;
     padding: 10px 14px;
     font-size: 16px;
+  }
+
+  .moves .pager button {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 1.4rem;
   }
 
   .controls, .group { width: 100%; }

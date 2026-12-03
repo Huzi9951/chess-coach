@@ -22,20 +22,22 @@ export function MoveList({ history, ply, onPick }: MoveListProps) {
 
   return (
     <section className="moves" aria-label="Move list">
-      <h2>Moves</h2>
-      <div className="group">
-        <button type="button" onClick={() => onPick(0)} disabled={atStart}>
-          Start
-        </button>
-        <button type="button" onClick={() => onPick(ply - 1)} disabled={atStart}>
-          Back
-        </button>
-        <button type="button" onClick={() => onPick(ply + 1)} disabled={atEnd}>
-          Forward
-        </button>
-        <button type="button" onClick={() => onPick(history.length)} disabled={atEnd}>
-          Latest
-        </button>
+      <div className="moves-head">
+        <h2>Moves</h2>
+        <div className="pager" role="group" aria-label="Step through the game">
+          <button type="button" aria-label="First position" onClick={() => onPick(0)} disabled={atStart}>
+            <Arrow path="M6 6v12M16 7l-6 5 6 5" />
+          </button>
+          <button type="button" aria-label="Previous move" onClick={() => onPick(ply - 1)} disabled={atStart}>
+            <Arrow path="M15 6l-6 6 6 6" />
+          </button>
+          <button type="button" aria-label="Next move" onClick={() => onPick(ply + 1)} disabled={atEnd}>
+            <Arrow path="M9 6l6 6-6 6" />
+          </button>
+          <button type="button" aria-label="Latest position" onClick={() => onPick(history.length)} disabled={atEnd}>
+            <Arrow path="M8 7l6 5-6 5M18 6v12" />
+          </button>
+        </div>
       </div>
       {rows.length === 0 ? <p className="empty">No moves yet.</p> : null}
       <ol>
@@ -48,6 +50,14 @@ export function MoveList({ history, ply, onPick }: MoveListProps) {
         ))}
       </ol>
     </section>
+  )
+}
+
+function Arrow({ path }: { path: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 

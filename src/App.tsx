@@ -224,20 +224,17 @@ function Invite({ table }: { table: ReturnType<typeof useChessTable> }) {
   return (
     <div className="invite">
       <h2>Invite</h2>
-      <div className="group" role="radiogroup" aria-label="Time control">
+      <select
+        aria-label="Time control"
+        value={table.timePick}
+        onChange={(event) => table.setTimePick(event.target.value as TimePick)}
+      >
         {TIME_CHOICES.map((choice) => (
-          <button
-            key={choice.id}
-            type="button"
-            role="radio"
-            aria-checked={table.timePick === choice.id}
-            className={table.timePick === choice.id ? 'on' : undefined}
-            onClick={() => table.setTimePick(choice.id)}
-          >
+          <option key={choice.id} value={choice.id}>
             {choice.label}
-          </button>
+          </option>
         ))}
-      </div>
+      </select>
       {table.timePick === 'custom' ? (
         <input
           type="number"
@@ -299,6 +296,7 @@ function playing(color: HumanColor): string {
 function statusLine(table: ReturnType<typeof useChessTable>): string {
   if (table.seat === 'guest' && table.friendStatus === 'connecting') return 'Joining'
   if (table.seat === 'guest' && table.friendStatus === 'error') return 'Could not join'
+  if (table.seat === 'guest' && table.friendStatus === 'replaced') return 'Someone else joined'
   if (table.seat === 'guest' && table.friendStatus === 'closed') return 'Your friend left'
   if (table.result) return table.result
   if (table.seat === 'host' && table.friendStatus === 'waiting') {

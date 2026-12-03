@@ -124,6 +124,7 @@ export function useChessTable() {
   const [copied, setCopied] = useState(false)
   const [seat, setSeat] = useState<Seat>(joiningId ? 'guest' : 'solo')
   const [friendStatus, setFriendStatus] = useState<FriendStatus>(joiningId ? 'connecting' : 'idle')
+  const friendStatusRef = useRef<FriendStatus>(joiningId ? 'connecting' : 'idle')
   const [inviteLink, setInviteLink] = useState('')
   const [linkCopied, setLinkCopied] = useState(false)
   const [timePick, setTimePick] = useState<TimePick>('none')
@@ -248,7 +249,16 @@ export function useChessTable() {
       sendState()
     },
     onGuest(data: unknown) {
-      if (!isWire(data) || data.t !== 'state') return
+      if (!isWire(data) || friendStatusRef.current === 'replaced') return
+      if (data.t === 'end') {
+        const next: FriendStatus = data.why === 'replaced' ? 'replaced' : 'closed'
+        friendStatusRef.current = next
+        setFriendStatus(next)
+        connRef.current?.close()
+        connRef.current = null
+        return
+      }
+      if (data.t !== 'state') return
       const same = data.sans.join(' ') === gameRef.current.history().join(' ')
       if (!same && !loadSans(data.sans)) return
       const mine: HumanColor = data.host === 'w' ? 'b' : 'w'
@@ -277,11 +287,20 @@ export function useChessTable() {
     const conn = connRef.current
     peerRef.current = null
     connRef.current = null
+    try {
+      conn?.send({ t: 'end', why: 'closed' })
+    } catch {
+      // The previous guest is already gone.
+    }
     conn?.close()
     peer?.destroy()
     setInviteLink('')
     clearJoinParam()
   }
+
+  useEffect(() => {
+    friendStatusRef.current = friendStatus
+  }, [friendStatus])
 
   useEffect(() => {
     if (seat !== 'solo') return
@@ -321,30 +340,75 @@ export function useChessTable() {
 
   useEffect(() => {
     if (!joiningId) return
+    const hostId = joiningId
     const peer = new Peer()
     peerRef.current = peer
     let alive = true
+    let attempts = 0
     let conn: DataConnection | null = null
+    let timer = 0
+
+    function attach(next: DataConnection) {
+      conn = next
+      connRef.current = next
+      next.on('data', (data) => {
+        if (alive) handlers.current.onGuest(data)
+      })
+      next.on('open', () => {
+        if (!alive) return
+        friendStatusRef.current = 'connected'
+        setFriendStatus('connected')
+      })
+      next.on('close', () => {
+        if (!alive || connRef.current !== next || friendStatusRef.current === 'replaced') return
+        setFriendStatus('closed')
+      })
+      next.on('error', () => {
+        if (!alive || friendStatusRef.current === 'replaced' || friendStatusRef.current === 'connected') return
+        schedule()
+      })
+    }
+
+    function schedule() {
+      attempts += 1
+      if (attempts > 4) {
+        setFriendStatus('error')
+        return
+      }
+      friendStatusRef.current = 'connecting'
+      setFriendStatus('connecting')
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (!alive) return
+        try {
+          conn?.close()
+        } catch {
+          // The failed attempt is already closed.
+        }
+        attach(peer.connect(hostId, { reliable: true }))
+      }, 700)
+    }
+
     peer.on('open', () => {
       if (!alive) return
-      conn = peer.connect(joiningId, { reliable: true })
-      connRef.current = conn
-      conn.on('data', (data) => handlers.current.onGuest(data))
-      conn.on('open', () => {
-        if (alive) setFriendStatus('connected')
-      })
-      conn.on('close', () => {
-        if (alive) setFriendStatus('closed')
-      })
-      conn.on('error', () => {
-        if (alive) setFriendStatus('error')
-      })
+      attach(peer.connect(hostId, { reliable: true }))
     })
-    peer.on('error', () => {
-      if (alive) setFriendStatus('error')
+    peer.on('error', (error: { type?: string }) => {
+      if (!alive || friendStatusRef.current === 'replaced') return
+      if (
+        error.type === 'peer-unavailable' ||
+        error.type === 'network' ||
+        error.type === 'disconnected' ||
+        error.type === 'socket-error'
+      ) {
+        schedule()
+        return
+      }
+      setFriendStatus('error')
     })
     return () => {
       alive = false
+      window.clearTimeout(timer)
       conn?.close()
       peer.destroy()
       if (peerRef.current === peer) peerRef.current = null
@@ -426,6 +490,7 @@ export function useChessTable() {
     if (viewPlyRef.current !== null) return false
     if (clockRef.current?.flag) return false
     if (chess.isGameOver()) return false
+    if (seatRef.current === 'guest' && friendStatusRef.current !== 'connected') return false
     if (seatRef.current === 'host' || seatRef.current === 'guest') {
       return chess.turn() === humanColorRef.current
     }
@@ -529,23 +594,58 @@ export function useChessTable() {
     })
     peer.on('connection', (conn) => {
       if (peerRef.current !== peer) {
+        try {
+          conn.send({ t: 'end', why: 'closed' })
+        } catch {
+          // This peer is already being replaced.
+        }
         conn.close()
         return
       }
-      connRef.current?.close()
+      const previous = connRef.current
+      if (previous && previous !== conn) {
+        try {
+          previous.send({ t: 'end', why: 'replaced' })
+        } catch {
+          // The previous friend is already gone.
+        }
+        previous.close()
+      }
       connRef.current = conn
-      conn.on('open', () => {
+      const current = () => connRef.current === conn
+      const welcome = () => {
+        if (!current()) {
+          try {
+            conn.send({ t: 'end', why: 'replaced' })
+          } catch {
+            // A newer friend already took the seat.
+          }
+          conn.close()
+          return
+        }
         setFriendStatus('connected')
         sendState()
+      }
+      conn.on('open', welcome)
+      if (conn.open) welcome()
+      conn.on('data', (data) => {
+        if (current()) handlers.current.onHost(data)
       })
-      conn.on('data', (data) => handlers.current.onHost(data))
       conn.on('close', () => {
-        if (connRef.current === conn) setFriendStatus('closed')
+        if (current()) setFriendStatus('closed')
       })
-      conn.on('error', () => setFriendStatus('error'))
+      conn.on('error', () => {
+        if (current()) setFriendStatus('error')
+      })
     })
-    peer.on('error', () => {
-      if (peerRef.current === peer) setFriendStatus('error')
+    peer.on('error', (error: { type?: string }) => {
+      if (peerRef.current !== peer) return
+      if (error.type === 'disconnected') {
+        peer.reconnect()
+        return
+      }
+      if (error.type === 'network' || error.type === 'socket-error' || error.type === 'socket-closed') return
+      setFriendStatus('error')
     })
   }
 
