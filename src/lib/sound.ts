@@ -1,3 +1,20 @@
+const PARTY_SOUND = 'https://www.myinstants.com/media/sounds/oh-no-no-no-funk.mp3'
+let party: HTMLAudioElement | null = null
+
+export function startParty(): void {
+  if (!party) {
+    party = new Audio(PARTY_SOUND)
+    party.loop = true
+  }
+  void party.play().catch(() => undefined)
+}
+
+export function stopParty(): void {
+  if (!party) return
+  party.pause()
+  party.currentTime = 0
+}
+
 let audio: AudioContext | null = null
 
 function context(): AudioContext | null {

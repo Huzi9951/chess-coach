@@ -17,7 +17,7 @@ The first visit downloads the engine, about 95 MB, and the browser keeps it afte
 - Undo exists only against the computer. A game against a person has no take-backs.
 - A quiet move shows a dot. A capture shows a ring around the piece, so the mark does not disappear underneath it.
 - Every move plays a short tone. A capture plays a lower one.
-- If you win, by checkmate or on time, confetti falls and a card says you won. A loss and a draw stay quiet. On one shared screen the card names White or Black.
+- Against a friend, checkmate or a flag stops the clock. Confetti falls, the picture sits in the middle, and the song loops until you close it. Against the computer, a win shows a quieter card. A draw stays quiet.
 
 ## The coach
 

@@ -1,13 +1,14 @@
 import type { PieceSymbol, Square } from 'chess.js'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
+import ohNo from './assets/oh-no.png'
 import { CoachPanel } from './components/CoachPanel.tsx'
 import { EvalBar } from './components/EvalBar.tsx'
 import { MoveList } from './components/MoveList.tsx'
 import { displayMs, formatClock, type Clock } from './lib/clock.ts'
 import { isSquare } from './lib/coach.ts'
 import { LEVELS, turnLabel, type Difficulty, type HumanColor } from './lib/game.ts'
-import { playMove } from './lib/sound.ts'
+import { playMove, startParty, stopParty } from './lib/sound.ts'
 import { useChessTable, type TimePick } from './useChessTable.ts'
 
 const PROMOTION: { id: PieceSymbol; label: string }[] = [
@@ -23,6 +24,8 @@ export default function App() {
   const heard = useRef(table.history.length)
   const [dismissedWin, setDismissedWin] = useState<string | null>(null)
   const victory = victoryTitle(table)
+  const party = friendParty(table)
+  const splash = party ? table.result : victory
   useEffect(() => {
     if (table.history.length > heard.current) playMove(Boolean(table.history.at(-1)?.captured))
     heard.current = table.history.length
@@ -209,8 +212,12 @@ export default function App() {
           <MoveList history={table.history} ply={table.ply} onPick={table.showPly} />
         </aside>
       </main>
-      {showVictory(victory, dismissedWin) ? (
-        <WinSplash title={victory ?? 'You won'} onClose={() => setDismissedWin(victory)} />
+      {showVictory(splash, dismissedWin) ? (
+        party ? (
+          <FriendParty onClose={() => setDismissedWin(splash)} />
+        ) : (
+          <WinSplash title={victory ?? 'You won'} onClose={() => setDismissedWin(splash)} />
+        )
       ) : null}
     </div>
   )
@@ -218,6 +225,35 @@ export default function App() {
 
 function showVictory(victory: string | null, dismissed: string | null): boolean {
   return victory !== null && victory !== dismissed
+}
+
+function friendParty(table: ReturnType<typeof useChessTable>): boolean {
+  if (table.seat !== 'host' && table.seat !== 'guest') return false
+  const result = table.result
+  if (!result || result === 'Draw') return false
+  return result.startsWith('White') || result.startsWith('Black')
+}
+
+function FriendParty({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    startParty()
+    window.addEventListener('pointerdown', startParty)
+    return () => {
+      window.removeEventListener('pointerdown', startParty)
+      stopParty()
+    }
+  }, [])
+  return (
+    <div className="win party" role="dialog" aria-label="Game over">
+      <Confetti />
+      <div className="win-photo-wrap">
+        <img className="win-photo" src={ohNo} alt="" />
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function victoryTitle(table: ReturnType<typeof useChessTable>): string | null {
@@ -240,7 +276,7 @@ function squareBox(square: Square, orientation: 'white' | 'black'): CSSPropertie
 
 const CONFETTI = ['#739552', '#f2d16b', '#fff', '#222', '#d64545', '#3d7ea6']
 
-function WinSplash({ title, onClose }: { title: string; onClose: () => void }) {
+function Confetti() {
   const bits = useMemo(
     () =>
       Array.from({ length: 48 }, (_, index) => ({
@@ -254,23 +290,29 @@ function WinSplash({ title, onClose }: { title: string; onClose: () => void }) {
     [],
   )
   return (
+    <div className="confetti" aria-hidden="true">
+      {bits.map((bit) => (
+        <i
+          key={bit.id}
+          style={
+            {
+              left: `${bit.left}%`,
+              background: bit.color,
+              animationDelay: `${bit.delay}s`,
+              animationDuration: `${bit.duration}s`,
+              '--drift': bit.drift,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  )
+}
+
+function WinSplash({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
     <div className="win" role="dialog" aria-label={title}>
-      <div className="confetti" aria-hidden="true">
-        {bits.map((bit) => (
-          <i
-            key={bit.id}
-            style={
-              {
-                left: `${bit.left}%`,
-                background: bit.color,
-                animationDelay: `${bit.delay}s`,
-                animationDuration: `${bit.duration}s`,
-                '--drift': bit.drift,
-              } as CSSProperties
-            }
-          />
-        ))}
-      </div>
+      <Confetti />
       <div className="win-card">
         <p>{title}</p>
         <button type="button" onClick={onClose}>

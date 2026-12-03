@@ -6,12 +6,14 @@ import {
   fromMsg,
   onPlayed,
   sample,
+  stopClock,
   timeResult,
   toMsg,
   type Clock,
 } from './lib/clock.ts'
 import { explain, isSquare, whiteScore, type CoachReport, type StoredEval } from './lib/coach.ts'
 import { getEngine, type SearchResult } from './lib/engine.ts'
+import { startParty } from './lib/sound.ts'
 import {
   clearJoinParam,
   inviteUrl,
@@ -168,7 +170,8 @@ export function useChessTable() {
     const clock = clockRef.current
     if (!clock || clock.flag) return
     const now = Date.now()
-    const next = onPlayed(sample(clock, now), mover, now)
+    const played = onPlayed(clock, mover, now)
+    const next = gameRef.current.isGameOver() ? stopClock(played, now) : played
     clockRef.current = next
     setClockView(next)
   }
@@ -226,6 +229,7 @@ export function useChessTable() {
       commitClock(mover)
       publish()
       sendState()
+      if (chess.isGameOver() && !chess.isDraw()) startParty()
     },
     onGuest(data: unknown) {
       if (!isWire(data) || friendStatusRef.current === 'replaced') return
@@ -254,8 +258,9 @@ export function useChessTable() {
       }
       if (data.clock) {
         const view = fromMsg(data.clock, Date.now())
-        clockRef.current = view
-        setClockView(view)
+        const stopped = gameRef.current.isGameOver() ? stopClock(view, Date.now()) : view
+        clockRef.current = stopped
+        setClockView(stopped)
       }
       if (!same) publish()
     },
@@ -302,6 +307,7 @@ export function useChessTable() {
       if (!next.flag) return
       setClockView(next)
       sendState()
+      startParty()
     }, 200)
     return () => window.clearInterval(id)
   }, [seat])
@@ -494,6 +500,14 @@ export function useChessTable() {
       return false
     }
     if (seatRef.current === 'host') commitClock(mover)
+    if (seatRef.current === 'guest' && chess.isGameOver() && clockRef.current) {
+      const stopped = stopClock(clockRef.current, Date.now())
+      clockRef.current = stopped
+      setClockView(stopped)
+    }
+    if ((seatRef.current === 'host' || seatRef.current === 'guest') && chess.isGameOver() && !chess.isDraw()) {
+      startParty()
+    }
     publish()
     if (seatRef.current === 'host') sendState()
     if (seatRef.current === 'guest') {

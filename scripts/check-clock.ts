@@ -1,4 +1,4 @@
-import { createClock, displayMs, onPlayed, sample } from '../src/lib/clock.ts'
+import { createClock, displayMs, onPlayed, sample, stopClock } from '../src/lib/clock.ts'
 
 const start = 1_000_000
 const clock = createClock(2, start)
@@ -22,5 +22,9 @@ if (flagged.flag !== 'w' || flagged.white !== 0 || flagged.running !== null) thr
 
 const shown = displayMs(afterBlack, 'w', start + 96_000)
 if (shown !== 114_000) throw new Error(`display, got ${shown}`)
+
+const stopped = stopClock(afterBlack, start + 96_000)
+if (stopped.running !== null) throw new Error('a finished game should stop the clock')
+if (stopped.white !== 114_000) throw new Error('stopping keeps the time already used')
 
 console.log('clock ok')

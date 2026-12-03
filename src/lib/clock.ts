@@ -48,6 +48,10 @@ function arm(clock: Clock, turn: HumanColor): Clock {
   return { ...clock, running: moved && !clock.flag ? turn : null }
 }
 
+export function stopClock(clock: Clock, now: number): Clock {
+  return { ...sample(clock, now), running: null }
+}
+
 export function onPlayed(clock: Clock, mover: HumanColor, now: number): Clock {
   const sampled = sample(clock, now)
   if (sampled.flag) return sampled
